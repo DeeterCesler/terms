@@ -496,10 +496,10 @@ function renderNotFound(domain: string, requested: { at: string } | undefined) {
   show('state-not-found');
 }
 
-// POST the domain to the public /request endpoint, adding it to the candidate
-// queue. Open to all users (rate-limited server-side); distinct from the
-// admin-only site-update endpoint.
-async function requestAnalysis(domain: string, url: string | null) {
+// POST only the domain (never the tab's full address) to the public /request
+// endpoint, adding it to the candidate queue. Open to all users (rate-limited
+// server-side); distinct from the admin-only site-update endpoint.
+async function requestAnalysis(domain: string) {
   const btn = document.getElementById('request-btn') as HTMLButtonElement | null;
   const status = document.getElementById('request-status') as HTMLElement | null;
   if (!btn || !status) return;
@@ -513,7 +513,7 @@ async function requestAnalysis(domain: string, url: string | null) {
     const res = await fetch(`${API_BASE}/api/v1/request/${domain}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(url ? { url } : {}),
+      body: JSON.stringify({}),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     btn.textContent = 'Requested';
@@ -571,7 +571,7 @@ async function main() {
       // Wire the request button only when the site isn't already queued.
       if (!result.requested) {
         const btn = document.getElementById('request-btn');
-        btn?.addEventListener('click', () => requestAnalysis(domain, url));
+        btn?.addEventListener('click', () => requestAnalysis(domain));
       }
       return;
     }
