@@ -254,8 +254,11 @@ function renderTermsSwitch(domain: string, docs: PolicyDocs, kind: DocKind) {
   options.forEach((o, i) => {
     const opt = document.createElement('option');
     opt.value = String(i);
-    const where = o.pathPrefix ? ` (${o.pathPrefix})` : '';
-    opt.textContent = `${o.label ?? 'Terms of Service'}${where}, ${o.analysis.overallScore}/10`;
+    // The path only earns its space when two documents share a name.
+    const name = o.label ?? 'Terms of Service';
+    const shared = options.filter((x) => (x.label ?? 'Terms of Service') === name).length > 1;
+    const where = shared && o.pathPrefix ? ` (${o.pathPrefix})` : '';
+    opt.textContent = `${name}${where}, ${o.analysis.overallScore}/10`;
     opt.selected = o === docs.terms;
     select.appendChild(opt);
   });
