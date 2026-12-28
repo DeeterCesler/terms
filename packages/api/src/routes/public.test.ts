@@ -7,6 +7,7 @@ const getSiteByDomain = vi.fn();
 const getLatestAnalysis = vi.fn();
 const getUpcomingAnalysis = vi.fn();
 const getTermsDocs = vi.fn();
+const addCandidate = vi.fn();
 
 vi.mock('../db/queries/sites.js', () => ({ getSiteByDomain }));
 vi.mock('../db/queries/analyses.js', () => ({
@@ -19,7 +20,7 @@ vi.mock('../db/queries/analyses.js', () => ({
 }));
 vi.mock('../db/queries/policy_sources.js', () => ({ getSitesForSource: vi.fn(async () => []) }));
 vi.mock('../db/queries/candidates.js', () => ({
-  addCandidate: vi.fn(),
+  addCandidate,
   getCandidateByDomain: vi.fn(async () => null),
 }));
 // The real limiter pulls in config, which requires DATABASE_URL and ADMIN_SECRET.
@@ -59,6 +60,7 @@ const nextDomain = () => `site${++n}.example`;
 
 beforeAll(async () => {
   const app = express();
+  app.use(express.json());
   app.use('/api/v1', publicRouter);
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -72,6 +74,7 @@ beforeEach(() => {
   getLatestAnalysis.mockReset().mockImplementation(async () => analysisRow());
   getUpcomingAnalysis.mockReset().mockImplementation(async () => null);
   getTermsDocs.mockReset().mockImplementation(async () => []);
+  addCandidate.mockReset().mockImplementation(async () => ({ id: 'c1' }));
 });
 
 describe('GET /check/:domain upcoming', () => {
@@ -184,5 +187,44 @@ describe('GET /check/:domain privacy and terms', () => {
     getLatestAnalysis.mockImplementation(async () => analysisRow({ policy_type: 'privacy_policy' }));
     const body = await (await fetch(`${base}/check/${nextDomain()}`)).json();
     expect('termsDocs' in body).toBe(false);
+  });
+});
+
+describe('POST /request/:domain', () => {
+  const post = (domain: string, body?: unknown) =>
+    fetch(`${base}/request/${domain}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  it.each([
+    ['a private address', { url: 'https://shop.example/orders/9912?token=secret#pay' }],
+    ['a policy page address', { url: 'https://shop.example/legal/privacy' }],
+    ['a malformed address', { url: 'not a url' }],
+    ['an empty object', {}],
+    ['no body', undefined],
+  ])('stores only the domain when sent %s', async (_label, body) => {
+    getLatestAnalysis.mockImplementation(async () => null);
+    const domain = nextDomain();
+
+    const res = await post(domain, body);
+
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ domain, candidateId: 'c1', status: 'requested' });
+    expect(addCandidate.mock.calls).toEqual([[domain, 'privacy_policy', { notes: 'requested via extension' }]]);
+  });
+
+  it('stores only the domain when re-checking a covered site', async () => {
+    getLatestAnalysis.mockImplementation(async () => analysisRow({ analyzed_at: new Date('2020-01-01T00:00:00Z') }));
+    const domain = nextDomain();
+
+    const res = await post(domain, { url: `https://${domain}/orders/9912?token=secret` });
+
+    expect(res.status).toBe(202);
+    expect((await res.json()).status).toBe('refresh_requested');
+    expect(addCandidate.mock.calls).toEqual([
+      [domain, 'privacy_policy', { notes: 'refresh requested via extension', refreshRequested: true }],
+    ]);
   });
 });

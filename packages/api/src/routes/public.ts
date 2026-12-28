@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { getSiteByDomain } from '../db/queries/sites.js';
 import { getLatestAnalysis, getAnalysisHistory, getRankings, getUpcomingAnalysis, getTermsDocs, termsLabel } from '../db/queries/analyses.js';
 import { getSitesForSource } from '../db/queries/policy_sources.js';
@@ -203,21 +202,14 @@ publicRouter.get('/check/:domain/history', async (req, res, next) => {
   }
 });
 
-const RequestBody = z.object({
-  url: z.string().url().optional(),
-});
-
+// Extension builds up to 1.4.0 send the full address of the tab as `url` in the
+// body. It can hold private details (order numbers, sign-up links), so the body
+// is never read: only the domain is stored, and we find the policy page ourselves.
 publicRouter.post('/request/:domain', requestRateLimiter, async (req, res, next) => {
   try {
     const domain = normalizeDomain(req.params.domain ?? '');
     if (!domain) {
       res.status(400).json({ error: 'Invalid domain' });
-      return;
-    }
-
-    const parsed = RequestBody.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
 
@@ -237,9 +229,6 @@ publicRouter.post('/request/:domain', requestRateLimiter, async (req, res, next)
       }
 
       const refreshed = await addCandidate(resolved.domain, 'privacy_policy', {
-        // Deliberately not passing the browsed URL here: on an already-covered
-        // domain it is whatever page the user happened to be on, and the
-        // refresh runner re-fetches the stored policy_sources.url instead.
         notes: 'refresh requested via extension',
         refreshRequested: true,
       });
@@ -255,7 +244,6 @@ publicRouter.post('/request/:domain', requestRateLimiter, async (req, res, next)
     }
 
     const candidate = await addCandidate(domain, 'privacy_policy', {
-      url: parsed.data.url ?? null,
       notes: 'requested via extension',
     });
 
