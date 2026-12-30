@@ -4,10 +4,16 @@ import type { PolicySourceRow, PolicyType } from '@term-checker/shared';
 export async function getPolicySourceByUrl(
   url: string,
   db: Queryable = pool,
+  policyType?: PolicyType,
 ): Promise<PolicySourceRow | null> {
+  // One URL can hold one document of each type. Pass policyType to pick; without
+  // it, the oldest document at that URL is returned.
   const { rows } = await db.query<PolicySourceRow>(
-    'SELECT * FROM policy_sources WHERE url = $1',
-    [url]
+    `SELECT * FROM policy_sources
+     WHERE url = $1 AND ($2::text IS NULL OR policy_type = $2)
+     ORDER BY created_at ASC
+     LIMIT 1`,
+    [url, policyType ?? null]
   );
   return rows[0] ?? null;
 }
@@ -30,8 +36,7 @@ export async function upsertPolicySource(
   const { rows } = await db.query<PolicySourceRow>(
     `INSERT INTO policy_sources (site_id, url, policy_type, product)
      VALUES ($1, $2, $3, $4)
-     ON CONFLICT (url) DO UPDATE SET
-       policy_type = EXCLUDED.policy_type,
+     ON CONFLICT (url, policy_type) DO UPDATE SET
        product     = EXCLUDED.product,
        updated_at  = NOW()
      RETURNING *`,
