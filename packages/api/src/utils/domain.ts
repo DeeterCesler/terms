@@ -3,7 +3,7 @@ const DOMAIN_RE = /^[a-z0-9][a-z0-9\-\.]{1,251}[a-z0-9]$/i;
 export function normalizeDomain(input: string): string | null {
   try {
     // If it looks like a URL, parse it
-    const withScheme = input.startsWith('http') ? input : `https://${input}`;
+    const withScheme = /^https?:\/\//i.test(input) ? input : `https://${input}`;
     const url = new URL(withScheme);
     let hostname = url.hostname.toLowerCase();
     // Strip leading www.
@@ -13,6 +13,26 @@ export function normalizeDomain(input: string): string | null {
   } catch {
     return null;
   }
+}
+
+// Names that only mean something inside a home or office network.
+const LOCAL_SUFFIXES = new Set([
+  'local', 'localhost', 'localdomain', 'lan', 'home', 'internal', 'intranet', 'corp', 'private',
+  'arpa', 'onion',
+]);
+
+/**
+ * True for a name that could be a website on the public internet. False for IP
+ * addresses and local names. Anyone can request a domain, and the fetch scripts
+ * open it later from inside a home network, so these must never be queued or opened.
+ *
+ * Expects normalizeDomain() output, where 0x7f.1 is already 127.0.0.1.
+ */
+export function isPublicDomain(domain: string): boolean {
+  const labels = domain.split('.');
+  const tld = labels.at(-1)!;
+  // No real top-level domain is a number, which covers every IPv4 address.
+  return labels.length >= 2 && labels.every(Boolean) && !/^\d+$/.test(tld) && !LOCAL_SUFFIXES.has(tld);
 }
 
 export function extractDomainFromUrl(url: string): string | null {

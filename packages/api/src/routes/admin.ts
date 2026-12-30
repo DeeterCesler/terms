@@ -93,11 +93,14 @@ adminRouter.delete('/sites/:domain', async (req, res, next) => {
       res.status(400).json({ error: 'Invalid domain' });
       return;
     }
+    // Read first: the links to sister sites are deleted with the site.
+    const siblings = await getSiblingDomains(domain);
     const deleted = await deleteSite(domain);
     if (!deleted) {
       res.status(404).json({ error: 'Site not found' });
       return;
     }
+    bustCachedCheck([...new Set([domain, ...siblings])]);
     res.json({ deleted: true, domain });
   } catch (err) {
     next(err);

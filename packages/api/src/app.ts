@@ -9,6 +9,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { publicRouter } from './routes/public.js';
 import { adminRouter } from './routes/admin.js';
 import { config } from './config.js';
+import { fillTemplate } from './utils/template.js';
 import { getRankings, getCoverageStats, type RankedPolicyType } from './db/queries/analyses.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -99,12 +100,13 @@ async function renderRankingsPage(doc: RankingsDoc): Promise<string> {
     getRankings(5, type),
     getCoverageStats(type),
   ]);
-  return template
-    .replace('<!--DOC_TABS-->', renderDocTabs(doc))
-    .replace('<!--LEDE-->', escapeHtml(lede))
-    .replace('<!--STATS_STRIP-->', renderStatsStrip(stats))
-    .replace('<!--BEST_ROWS-->', renderRankingRows(best))
-    .replace('<!--WORST_ROWS-->', renderRankingRows(worst));
+  return fillTemplate(template, {
+    DOC_TABS: renderDocTabs(doc),
+    LEDE: escapeHtml(lede),
+    STATS_STRIP: renderStatsStrip(stats),
+    BEST_ROWS: renderRankingRows(best),
+    WORST_ROWS: renderRankingRows(worst),
+  });
 }
 
 export function createApp() {
@@ -138,8 +140,8 @@ export function createApp() {
       next(err);
     }
   };
-  app.get('/', rankingsHandler);
-  app.get('/rankings', rankingsHandler);
+  app.get('/', publicRateLimiter, rankingsHandler);
+  app.get('/rankings', publicRateLimiter, rankingsHandler);
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });

@@ -212,7 +212,7 @@ describe('POST /request/:domain', () => {
 
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ domain, candidateId: 'c1', status: 'requested' });
-    expect(addCandidate.mock.calls).toEqual([[domain, 'privacy_policy', { notes: 'requested via extension' }]]);
+    expect(addCandidate.mock.calls).toEqual([[domain, 'privacy_policy', { notes: 'requested via extension', keepExisting: true }]]);
   });
 
   it('stores only the domain when re-checking a covered site', async () => {
@@ -224,7 +224,17 @@ describe('POST /request/:domain', () => {
     expect(res.status).toBe(202);
     expect((await res.json()).status).toBe('refresh_requested');
     expect(addCandidate.mock.calls).toEqual([
-      [domain, 'privacy_policy', { notes: 'refresh requested via extension', refreshRequested: true }],
+      [domain, 'privacy_policy', { notes: 'refresh requested via extension', refreshRequested: true, keepExisting: true }],
     ]);
   });
+
+  it.each(['192.168.68.50', 'localhost', '2130706433', 'printer.lan', 'nas.local', 'printer'])(
+    'refuses %s, which is not a public website',
+    async (domain) => {
+      const res = await post(domain, {});
+
+      expect(res.status).toBe(400);
+      expect(addCandidate).not.toHaveBeenCalled();
+    },
+  );
 });

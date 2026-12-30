@@ -14,7 +14,7 @@ export const STORE_ONLY_POLICY_TYPES = [
   'hipaa_notice',
   'other',
 ] as const;
-const STORE_ONLY_TYPE_LIST = STORE_ONLY_POLICY_TYPES.map((t) => `'${t}'`).join(', ');
+export const STORE_ONLY_TYPE_LIST = STORE_ONLY_POLICY_TYPES.map((t) => `'${t}'`).join(', ');
 
 // An announced upcoming policy (migration 010) is analyzed ahead of time, so its
 // analysis is the newest one for the source. Every public read path that picks

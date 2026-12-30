@@ -1,4 +1,5 @@
 import { pool } from '../client.js';
+import { DOMAIN_WIDE, IN_FORCE, STORE_ONLY_TYPE_LIST } from './analyses.js';
 import type { PolicyCandidateRow, PolicyType } from '@term-checker/shared';
 
 export async function listCandidates(): Promise<PolicyCandidateRow[]> {
@@ -56,6 +57,9 @@ export async function addCandidate(
     // Mark the row as awaiting a re-check. Only meaningful for domains we have
     // already analyzed; a first-time request leaves it NULL.
     refreshRequested?: boolean;
+    // For requests from strangers: never replace the priority or notes (such as
+    // "skip:blocked") already on the row.
+    keepExisting?: boolean;
   } = {},
 ): Promise<PolicyCandidateRow> {
   const { rows } = await pool.query<PolicyCandidateRow>(
@@ -65,8 +69,9 @@ export async function addCandidate(
      DO UPDATE SET
        name     = COALESCE(EXCLUDED.name,    policy_candidates.name),
        url      = COALESCE(EXCLUDED.url,     policy_candidates.url),
-       priority = EXCLUDED.priority,
-       notes    = COALESCE(EXCLUDED.notes,   policy_candidates.notes),
+       priority = CASE WHEN $9::boolean THEN policy_candidates.priority ELSE EXCLUDED.priority END,
+       notes    = CASE WHEN $9::boolean THEN COALESCE(policy_candidates.notes, EXCLUDED.notes)
+                       ELSE COALESCE(EXCLUDED.notes, policy_candidates.notes) END,
        -- Keep the first pending refresh timestamp: repeat clicks shouldn't
        -- push the row to the back of an added_at-ordered queue.
        refresh_requested_at = COALESCE(policy_candidates.refresh_requested_at, EXCLUDED.refresh_requested_at)
@@ -80,6 +85,7 @@ export async function addCandidate(
       opts.priority ?? 5,
       opts.notes ?? null,
       opts.refreshRequested === true,
+      opts.keepExisting === true,
     ]
   );
   return rows[0]!;
@@ -95,6 +101,67 @@ export async function listRefreshRequested(): Promise<PolicyCandidateRow[]> {
      ORDER BY refresh_requested_at ASC`
   );
   return rows;
+}
+
+export interface PendingRefresh {
+  candidate_id: string;
+  domain: string;
+  policy_type: string;
+  refresh_requested_at: Date;
+  policy_source_id: string;
+  url: string;
+  policy_id: string | null;
+  content_hash: string | null;
+  char_count: number | null;
+  analyzed_at: Date;
+}
+
+// Pending re-checks with the policy source to fetch again. The source must be
+// the one the popup shows, so this picks it exactly as getLatestAnalysis does:
+// through policy_source_sites, so a site covered by a parent company's policy
+// (claude.ai -> anthropic.com) is found too.
+export async function listPendingRefreshes(limit: number | null = null): Promise<PendingRefresh[]> {
+  const { rows } = await pool.query<PendingRefresh>(
+    `SELECT
+       c.id   AS candidate_id,
+       c.domain,
+       c.policy_type,
+       c.refresh_requested_at,
+       ps.id  AS policy_source_id,
+       ps.url,
+       p.id   AS policy_id,
+       p.content_hash,
+       p.char_count,
+       pa.analyzed_at
+     FROM policy_candidates c
+     JOIN sites s ON s.domain = c.domain
+     JOIN LATERAL (
+       SELECT pa.policy_source_id, pa.analyzed_at
+       FROM policy_analyses pa
+       JOIN policies p ON p.id = pa.policy_id
+       JOIN policy_sources ps ON ps.id = pa.policy_source_id
+       JOIN policy_source_sites pss ON pss.policy_source_id = pa.policy_source_id
+       WHERE pss.site_id = s.id AND pa.status = 'done'
+         AND ps.policy_type NOT IN (${STORE_ONLY_TYPE_LIST})
+         AND ${DOMAIN_WIDE('pss')}
+         AND ${IN_FORCE}
+       ORDER BY (ps.policy_type = 'privacy_policy') DESC, (ps.product IS NULL) DESC, pa.analyzed_at DESC
+       LIMIT 1
+     ) pa ON TRUE
+     JOIN policy_sources ps ON ps.id = pa.policy_source_id
+     LEFT JOIN policies p ON p.policy_source_id = ps.id AND p.is_current = TRUE
+     WHERE c.refresh_requested_at IS NOT NULL
+     ORDER BY c.refresh_requested_at ASC
+     LIMIT $1`,
+    [limit]
+  );
+  return rows;
+}
+
+// Until 2026-12-28 the extension's requests stored the full address of the page
+// someone was on, which can be private (an order, a sign-in link). Never open it.
+export function hasPageAddress(notes: string | null): boolean {
+  return /requested (via|from) extension/i.test(notes ?? '');
 }
 
 // Called by the refresh runner once the source has been re-fetched, whether or

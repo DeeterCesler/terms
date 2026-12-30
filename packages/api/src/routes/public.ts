@@ -3,7 +3,7 @@ import { getSiteByDomain } from '../db/queries/sites.js';
 import { getLatestAnalysis, getAnalysisHistory, getRankings, getUpcomingAnalysis, getTermsDocs, termsLabel } from '../db/queries/analyses.js';
 import { getSitesForSource } from '../db/queries/policy_sources.js';
 import { addCandidate, getCandidateByDomain } from '../db/queries/candidates.js';
-import { normalizeDomain, domainLookupCandidates } from '../utils/domain.js';
+import { normalizeDomain, domainLookupCandidates, isPublicDomain } from '../utils/domain.js';
 import { requestRateLimiter } from '../middleware/rateLimiter.js';
 import { getCachedCheck, setCachedCheck, bustCachedCheck } from '../cache/checkCache.js';
 import { computeRefreshState, REFRESH_MIN_AGE_MS } from '../services/refresh.js';
@@ -208,7 +208,7 @@ publicRouter.get('/check/:domain/history', async (req, res, next) => {
 publicRouter.post('/request/:domain', requestRateLimiter, async (req, res, next) => {
   try {
     const domain = normalizeDomain(req.params.domain ?? '');
-    if (!domain) {
+    if (!domain || !isPublicDomain(domain)) {
       res.status(400).json({ error: 'Invalid domain' });
       return;
     }
@@ -231,6 +231,7 @@ publicRouter.post('/request/:domain', requestRateLimiter, async (req, res, next)
       const refreshed = await addCandidate(resolved.domain, 'privacy_policy', {
         notes: 'refresh requested via extension',
         refreshRequested: true,
+        keepExisting: true,
       });
 
       bustCachedCheck([domain, resolved.domain]);
@@ -245,6 +246,7 @@ publicRouter.post('/request/:domain', requestRateLimiter, async (req, res, next)
 
     const candidate = await addCandidate(domain, 'privacy_policy', {
       notes: 'requested via extension',
+      keepExisting: true,
     });
 
     bustCachedCheck([domain]);

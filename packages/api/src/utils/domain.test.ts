@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeDomain, extractDomainFromUrl, domainLookupCandidates, detectShopifyHosted } from './domain.js';
+import { isPublicDomain, normalizeDomain, extractDomainFromUrl, domainLookupCandidates, detectShopifyHosted } from './domain.js';
 
 describe('normalizeDomain', () => {
   it('returns the hostname for a bare domain', () => {
@@ -136,5 +136,29 @@ describe('detectShopifyHosted', () => {
     expect(detectShopifyHosted('https://olivercabell.com/policies/privacy-policy')).toBeNull();
     expect(detectShopifyHosted('not a url')).toBeNull();
     expect(detectShopifyHosted('chrome://extensions/')).toBeNull();
+  });
+});
+
+describe('domains that start with "http"', () => {
+  it.each(['httpbin.org', 'http.cat', 'https-everywhere.com'])('accepts %s', (domain) => {
+    expect(normalizeDomain(domain)).toBe(domain);
+  });
+});
+
+describe('isPublicDomain', () => {
+  const allowed = (input: string) => {
+    const domain = normalizeDomain(input);
+    return domain !== null && isPublicDomain(domain);
+  };
+
+  it.each(['example.com', 'claude.ai', 'news.bbc.co.uk', '1password.com'])('accepts %s', (domain) => {
+    expect(allowed(domain)).toBe(true);
+  });
+
+  it.each([
+    'localhost', '127.0.0.1', '192.168.68.50', '10.0.0.1', '169.254.169.254', '2130706433', '0x7f.1',
+    '[::1]', '[::ffff:192.168.1.1]', 'router', 'router.lan', 'nas.local', 'nas.local.', 'db.internal',
+  ])('refuses %s', (domain) => {
+    expect(allowed(domain)).toBe(false);
   });
 });

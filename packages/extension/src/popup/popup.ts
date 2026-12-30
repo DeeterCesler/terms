@@ -61,10 +61,10 @@ function scoreTierLabel(score: number): string {
   return 'Poor';
 }
 
-async function getCurrentUrl(): Promise<string | null> {
+async function getCurrentTab(): Promise<chrome.tabs.Tab | null> {
   return new Promise(resolve => {
     chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
-      resolve(tabs[0]?.url ?? null);
+      resolve(tabs[0] ?? null);
     });
   });
 }
@@ -548,7 +548,8 @@ async function main() {
     // Browser-internal pages (brave://extensions, chrome://settings, the Web
     // Store) either hide their URL from the extension or aren't websites, so
     // there is no policy to look up. Say so rather than showing an error.
-    const url = await getCurrentUrl();
+    const tab = await getCurrentTab();
+    const url = tab?.url;
     if (!url || !/^https?:/i.test(url)) {
       show('state-internal');
       return;
@@ -582,7 +583,7 @@ async function main() {
     renderFound(domain, result, new URL(url).pathname);
 
     // Update badge
-    chrome.runtime.sendMessage({ type: 'SET_BADGE', score: result.analysis.overallScore });
+    chrome.runtime.sendMessage({ type: 'SET_BADGE', score: result.analysis.overallScore, tabId: tab?.id });
   } catch {
     show('state-error');
   } finally {
