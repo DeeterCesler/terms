@@ -11,7 +11,7 @@ beforeAll(async () => {
     tabs: { onUpdated: { addListener: (f: typeof onUpdated) => { onUpdated = f; } } },
     action: { setBadgeText, setBadgeBackgroundColor },
   });
-  // @ts-ignore: the service worker is a script with no exports.
+  // @ts-expect-error: the service worker is a script with no exports.
   await import('./service-worker.js');
 });
 

@@ -1,5 +1,3 @@
-import type { AnalysisResult } from './analysis.js';
-
 export interface CheckResponse {
   found: true;
   domain: string;

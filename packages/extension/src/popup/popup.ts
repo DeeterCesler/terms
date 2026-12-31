@@ -556,7 +556,7 @@ async function main() {
     }
 
     let hostname: string | null = null;
-    try { hostname = new URL(url).hostname; } catch {}
+    try { hostname = new URL(url).hostname; } catch { /* not a valid URL */ }
     if (hostname && isLocalHost(hostname)) {
       show('state-local');
       return;

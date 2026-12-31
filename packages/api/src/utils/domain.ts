@@ -1,4 +1,4 @@
-const DOMAIN_RE = /^[a-z0-9][a-z0-9\-\.]{1,251}[a-z0-9]$/i;
+const DOMAIN_RE = /^[a-z0-9][a-z0-9.-]{1,251}[a-z0-9]$/i;
 
 export function normalizeDomain(input: string): string | null {
   try {

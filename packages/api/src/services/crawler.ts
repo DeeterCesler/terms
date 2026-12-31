@@ -52,7 +52,7 @@ export function normalizePolicyText(raw: string): string {
     .replace(/last\s+(updated?|modified|revised|reviewed|changed)\s*[:\-–—]?[^\n]*/gi, '')
     // 2. "Effective date: ..." / "Effective as of ..." / "Effective: <date>"
     //    Note: no \s+ before the colon since "Effective:" has no space
-    .replace(/effective\s*(?:date\s*[:\-]?|as\s+of\s*[:\-]?|:?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december))[^\n]*/gi, '')
+    .replace(/effective\s*(?:date\s*[:-]?|as\s+of\s*[:-]?|:?\s+(?:january|february|march|april|may|june|july|august|september|october|november|december))[^\n]*/gi, '')
     .replace(/effective\s*:[^\n]*/gi, '')
     // 3. "Updated: <date>" or bare "Updated <Month> <D>, <YYYY>" (Apple style)
     .replace(/\bupdated?\s*:\s*[^\n]*/gi, '')
@@ -69,7 +69,7 @@ export function normalizePolicyText(raw: string): string {
     // 6c. Ellipsis character → three dots
     .replace(/…/g, '...')
     // 6d. Non-breaking space → regular space
-    .replace(/ /g, ' ')
+    .replace(/\u00a0/g, ' ')
     // 7. Collapse all whitespace (newlines, tabs, runs of spaces) → single space
     .replace(/\s+/g, ' ')
     .trim();
