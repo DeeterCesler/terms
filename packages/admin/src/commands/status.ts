@@ -1,10 +1,10 @@
 import chalk from 'chalk';
 import { api } from '../client.js';
-import { getScoreTier } from '@term-checker/shared';
+import { getScoreTier, type CheckResult } from '@term-checker/shared';
 
 export async function statusCommand(domain: string) {
   try {
-    const result = await api.check(domain) as any;
+    const result = await api.check(domain) as CheckResult;
     if (!result.found) {
       console.log(chalk.yellow(`No analysis found for ${chalk.bold(domain)}`));
       return;

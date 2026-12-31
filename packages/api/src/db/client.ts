@@ -21,6 +21,8 @@ pool.on('error', (err) => {
  * that don't care are unaffected.
  */
 export type Queryable = {
+  // Same default row type as pg itself, whose untyped rows are `any`.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   query<R extends pg.QueryResultRow = any>(
     text: string,
     values?: unknown[],

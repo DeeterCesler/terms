@@ -1,3 +1,4 @@
+import type { CheckResponse, CheckResult } from '@term-checker/shared';
 import { normalizeDomain } from '../utils/domain.js';
 import { recheckState, type RefreshInfo } from '../utils/recheck.js';
 import { upcomingNotice, type UpcomingInfo } from '../utils/upcoming.js';
@@ -73,18 +74,18 @@ function cacheKeyFor(domain: string): string {
   return `cache:${domain}`;
 }
 
-async function fetchAnalysis(domain: string): Promise<any> {
+async function fetchAnalysis(domain: string): Promise<CheckResult> {
   // Check session cache first
   const cacheKey = cacheKeyFor(domain);
   const cached = await chrome.storage.session.get(cacheKey);
   if (cached[cacheKey]) {
-    const { data, ts } = cached[cacheKey] as { data: any; ts: number };
+    const { data, ts } = cached[cacheKey] as { data: CheckResult; ts: number };
     if (Date.now() - ts < CACHE_TTL_MS) return data;
   }
 
   const res = await fetch(`${API_BASE}/api/v1/check/${domain}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
+  const data = (await res.json()) as CheckResult;
 
   // Cache it
   await chrome.storage.session.set({ [cacheKey]: { data, ts: Date.now() } });
@@ -108,7 +109,7 @@ function highlightItem(h: Highlight): HTMLLIElement {
 // The preview is score-dependent: a good score leads with something positive, a
 // poor score leads with something to watch. The remaining highlights are
 // revealed on expand.
-function renderHighlights(a: any) {
+function renderHighlights(a: CheckResponse['analysis']) {
   const section = document.getElementById('highlights-section') as HTMLElement;
   const previewList = document.getElementById('highlights-preview') as HTMLElement;
   const restList = document.getElementById('highlights-rest') as HTMLElement;
@@ -160,7 +161,7 @@ const DOC_LABELS: Record<DocKind, { tab: string; score: string; noun: string; mi
 
 // Privacy and Terms tabs. Both are always shown; a document we have not
 // analyzed keeps a muted, still-clickable tab that explains why it is empty.
-function renderFound(domain: string, result: any, pathname?: string) {
+function renderFound(domain: string, result: CheckResponse, pathname?: string) {
   (document.getElementById('found-domain') as HTMLElement).textContent =
     `Policy for ${result.policyDomain ?? domain}`;
 

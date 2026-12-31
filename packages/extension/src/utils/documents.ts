@@ -13,21 +13,23 @@
 // Terms on chatgpt.com/business-hub. The Terms tab then opens on the document that
 // matches the tab's path, or the default, and offers the rest in a switcher.
 
+import type { CheckResponse } from '@term-checker/shared';
+
 export type DocKind = 'privacy' | 'terms';
 
 export interface PolicyDoc {
   kind: DocKind;
   policyUrl: string;
   lastAnalyzed: string;
-  analysis: any;
+  analysis: CheckResponse['analysis'];
   // Display name for a Terms document ("Terms of Service", "Seller Terms").
   label?: string;
   // Set when the document applies only to pages under this path.
   pathPrefix?: string;
   // Upcoming-policy notice and re-check state belong to the top-level document
   // only; the server does not send them for other documents.
-  upcoming?: any;
-  refresh?: any;
+  upcoming?: CheckResponse['upcoming'];
+  refresh?: CheckResponse['refresh'];
 }
 
 export interface PolicyDocs {
@@ -48,15 +50,15 @@ export function pathMatches(pathname: string, prefix: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
-function hasScore(a: any): boolean {
+function hasScore(a: CheckResponse['analysis'] | undefined): boolean {
   return !!a && typeof a.overallScore === 'number';
 }
 
-function termsOptionsFrom(result: any): PolicyDoc[] | null {
+function termsOptionsFrom(result: CheckResponse): PolicyDoc[] | null {
   if (!Array.isArray(result.termsDocs)) return null;
   return result.termsDocs
-    .filter((e: any) => e && hasScore(e.analysis) && typeof e.policyUrl === 'string')
-    .map((e: any): PolicyDoc => ({
+    .filter((e) => e && hasScore(e.analysis) && typeof e.policyUrl === 'string')
+    .map((e): PolicyDoc => ({
       kind: 'terms',
       policyUrl: e.policyUrl,
       lastAnalyzed: e.lastAnalyzed,
@@ -67,7 +69,7 @@ function termsOptionsFrom(result: any): PolicyDoc[] | null {
 }
 
 // `pathname` is the current tab's path.
-export function splitDocuments(result: any, pathname?: string): PolicyDocs {
+export function splitDocuments(result: CheckResponse, pathname?: string): PolicyDocs {
   const top: PolicyDoc = {
     kind: result.documentType === 'terms_of_service' ? 'terms' : 'privacy',
     policyUrl: result.policyUrl,

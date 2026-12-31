@@ -1,9 +1,22 @@
 import { describe, it, expect } from 'vitest';
+import type { CheckResponse } from '@term-checker/shared';
 import { splitDocuments } from './documents.js';
 
-const analysis = (overallScore: number) => ({ overallScore, summary: 's', highlights: [] });
+const analysis = (overallScore: number): CheckResponse['analysis'] => ({
+  sharesWithThirdParties: { value: null, evidence: null },
+  sellsData: { value: null, evidence: null },
+  dataAnonymized: { value: null, evidence: null },
+  dataRetention: null,
+  userRights: [],
+  overallScore,
+  summary: 's',
+  highlights: [],
+});
 
-const base = {
+// Payloads the server should never send but the extension must survive.
+const malformed = (value: unknown) => value as CheckResponse;
+
+const base: CheckResponse = {
   found: true,
   domain: 'example.com',
   policyUrl: 'https://example.com/privacy',
@@ -35,7 +48,7 @@ describe('splitDocuments', () => {
   it('keeps refresh and upcoming on the top-level document only', () => {
     const docs = splitDocuments({
       ...base,
-      upcoming: { effectiveAt: '2026-12-01T00:00:00.000Z', policyUrl: 'u' },
+      upcoming: { effectiveAt: '2026-12-01T00:00:00.000Z', policyUrl: 'u', analysis: analysis(4) },
       terms: { policyUrl: 't', lastAnalyzed: 'x', analysis: analysis(3) },
     });
     expect(docs.privacy?.refresh).toBeDefined();
@@ -53,17 +66,17 @@ describe('splitDocuments', () => {
   });
 
   it('ignores a malformed terms block', () => {
-    const docs = splitDocuments({ ...base, terms: { policyUrl: 't' } });
+    const docs = splitDocuments(malformed({ ...base, terms: { policyUrl: 't' } }));
     expect(docs.terms).toBeNull();
   });
 });
 
 describe('termsDocs', () => {
-  const doc = (label: string, score: number, extra: Record<string, unknown> = {}) =>
+  const doc = (label: string, score: number, extra: { pathPrefix?: string } = {}) =>
     ({ label, policyUrl: `https://example.com/${score}`, lastAnalyzed: 'x', analysis: analysis(score), ...extra });
   const withDocs = {
     ...base,
-    documentType: 'privacy_policy',
+    documentType: 'privacy_policy' as const,
     terms: { policyUrl: 'https://example.com/6', lastAnalyzed: 'x', analysis: analysis(6) },
     termsDocs: [
       doc('Terms of Service', 6),
@@ -108,7 +121,7 @@ describe('termsDocs', () => {
   });
 
   it('drops malformed entries', () => {
-    const docs = splitDocuments({ ...withDocs, termsDocs: [null, { label: 'x' }, doc('Terms of Service', 6)] });
+    const docs = splitDocuments(malformed({ ...withDocs, termsDocs: [null, { label: 'x' }, doc('Terms of Service', 6)] }));
     expect(docs.termsOptions).toHaveLength(1);
   });
 
